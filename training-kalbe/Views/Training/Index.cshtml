@@ -1,0 +1,1074 @@
+﻿@using System.Security.Claims
+@{
+    ViewData["Title"] = "Training";
+    var role = User.Claims.FirstOrDefault(c => c.Type == ClaimTypes.Role)?.Value ?? "";
+}
+
+<h5 class="mb-3">Training Data</h5>
+
+@if (role == "IT ANALYST" || role == "IT HEAD")
+{
+    <button class="btn btn-primary btn-sm mb-3" id="btnAddTraining">
+        <i class="bi bi-plus-lg"></i> Add
+    </button>
+}
+
+@if (role == "IT HEAD")
+{
+    <button class="btn btn-warning btn-sm mb-3" id="btnEmailHr">
+        <i class="bi bi-file-earmark-arrow-up"></i> Email HR
+    </button>
+}
+
+<div class="row mb-3">
+    <div class="col-md-3">
+        <select id="filterYear" class="form-select">
+            <option value="">-- Select Year --</option>
+            @for (var y = DateTime.Now.Year; y >= 2000; y--)
+            {
+                <option value="@y">@y</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select id="filterSemester" class="form-select">
+            <option value="">-- Select Semester --</option>
+            <option value="1">Semester 1 (Jan - Jun)</option>
+            <option value="2">Semester 2 (Jul - Dec)</option>
+        </select>
+    </div>
+    <div class="col-md-3">
+        <button id="btnFilter" class="btn btn-success">Filter</button>
+    </div>
+</div>
+
+<table id="tblTrainings" class="table table-bordered table-striped display nowrap" style="width:100%">
+    <thead>
+        <tr>
+            <th>Training Date</th>
+            <th>Source</th>
+            <th>Title</th>
+            <th>Status</th>
+            <th>Participant</th>
+            <th>Recommendation</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+    <tbody></tbody>
+</table>
+
+<div class="modal" id="modalTraining" tabindex="-1" aria-labelledby="modalTrainingLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form id="formTraining">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalTrainingLabel">Add Training</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="trainingDate" class="form-label">Training Date <span class="text-danger">*</span></label>
+                        <input type="date" class="form-control" id="trainingDate" name="training_date" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Source <span class="text-danger">*</span></label><br />
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="source" id="sourceUdemy" value="UDEMY" required>
+                            <label class="form-check-label" for="sourceUdemy">UDEMY</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="source" id="sourceVendor" value="VENDOR" required>
+                            <label class="form-check-label" for="sourceVendor">VENDOR</label>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="trainingTitle" class="form-label">Title <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="trainingTitle" name="title" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Participant <span class="text-danger">*</span></label>
+                        <div id="participantContainer"></div>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal" id="modalRecommendationDetail" tabindex="-1" aria-labelledby="modalRecommendationDetailLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalRecommendationDetailLabel">Recommendation Detail</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="modalRecommendationContent">
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal" id="modalDeleteTraining" tabindex="-1" aria-labelledby="modalDeleteTrainingLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title" id="modalDeleteTrainingLabel">Confirm Delete</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                Are you sure you want to delete this training? <br>
+                <strong id="deleteTrainingId"></strong> - <strong id="deleteTrainingTitle"></strong>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="btnConfirmDeleteTraining">Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal" id="modalApproveTraining" tabindex="-1" aria-labelledby="modalApproveTrainingLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <form id="formApproveTraining">
+        <div class="modal-header">
+          <h5 class="modal-title" id="modalApproveTrainingLabel">Approve Training</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          
+          <div class="mb-3">
+            <label class="form-label d-block">Decision <span class="text-danger">*</span></label>
+            <div>
+              <input type="radio" class="form-check-input me-1" name="decision" id="decisionRecommendation" value="recommendation" required>
+              <label class="form-check-label me-3" for="decisionRecommendation">Choose Recommendation</label>
+              
+              <input type="radio" class="form-check-input me-1" name="decision" id="decisionOther" value="other" required>
+              <label class="form-check-label" for="decisionOther">Other</label>
+            </div>
+          </div>
+
+          <div class="mb-3 d-none" id="recommendationList">
+            <div id="recommendationOptions"></div>
+          </div>
+
+        <div class="d-none" id="manualInputUdemy">
+            <div class="mb-3">
+                <label class="form-label">Course Name <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" name="course_name">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Total Hours <span class="text-danger">*</span></label>
+                <input type="number" class="form-control" name="total_hours" min="0">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Price <span class="text-danger">*</span></label>
+                <input type="number" class="form-control" name="price_udemy" min="0">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Average Rating <span class="text-danger">*</span></label>
+                <input type="number" step="0.1" class="form-control" name="avg_rating">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Total Rating <span class="text-danger">*</span></label>
+                <input type="number" class="form-control" name="total_rating" min="0">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Link <span class="text-danger">*</span></label>
+                <input type="url" class="form-control" name="link">
+            </div>
+        </div>
+
+        <div class="d-none" id="manualInputVendor">
+            <div class="mb-3">
+                <label class="form-label">Vendor Name <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" name="vendor_name">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Description <span class="text-danger">*</span></label>
+                <textarea class="form-control" name="description"></textarea>
+            </div>
+            <div class="mb-3">
+                            <label class="form-label">Total Days <span class="text-danger">*</span></label>
+                <input type="number" class="form-control" name="total_days">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Price <span class="text-danger">*</span></label>
+                <input type="number" class="form-control" name="price_vendor" min="0">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Pitch Deck <span class="text-danger">*</span></label>
+                <input type="file" class="form-control" name="pitch_deck" accept=".pdf,.ppt,.pptx,.doc,.docx">
+            </div>
+        </div>
+
+        </div>
+        <div class="modal-footer">
+          <input type="hidden" id="approveTrainingId" name="training_id">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Approve</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modalEmailPreview" tabindex="-1" aria-labelledby="modalEmailPreviewLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalEmailPreviewLabel">Preview Training Report</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <table class="table table-bordered table-striped" id="tblEmailPreview">
+                    <thead>
+                        <tr>
+                            <th class="text-center">Title</th>
+                            <th class="text-center">Source</th>
+                            <th class="text-center">Participant</th>
+                            <th class="text-center">Decision Name</th>
+                            <th class="text-center">Decision Price</th>
+                            <th class="text-center">Training Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    </tbody>
+                </table>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" id="btnSendEmail" class="btn btn-primary">Send Email</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal" id="modalRecommendation" tabindex="-1" aria-labelledby="modalRecommendationLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalRecommendationLabel">Add Recommendation</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <table class="table table-bordered" id="tblRecommendations">
+                    <thead>
+                        <tr>
+                            <th>Course Name</th>
+                            <th>Price</th>
+                            <th>Avg Rating</th>
+                            <th>Total Hours</th>
+                            <th>Total Rating</th>
+                            <th>Link</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    </tbody>
+                </table>
+                <button type="button" class="btn btn-success btn-sm" id="btnAddRecommendation">Add Row</button>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" id="btnSaveRecommendation" class="btn btn-primary">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(document).ready(function () {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = now.getMonth() + 1;
+
+            $('#filterYear').val(year);
+
+            if (month >= 1 && month <= 6) {
+                $('#filterSemester').val("1");
+            } else {
+                $('#filterSemester').val("2");
+            }
+
+            $('#btnAddTraining').on('click', function () {
+                $('#formTraining')[0].reset();
+                $('#participantContainer').empty();
+
+                var modal = new bootstrap.Modal(document.getElementById('modalTraining'));
+                modal.show();
+            });
+
+            var role = '@role';
+            const dt = $('#tblTrainings').DataTable({
+                "ajax": {
+                    "url": "/Training/GetTrainings",
+                    "type": "GET",
+                    "datatype": "json",
+                    "data": function (d) {
+                        d.year = $('#filterYear').val();
+                        d.semester = $('#filterSemester').val();
+                    },
+                    "dataSrc": function (json) {
+                        return json.map(function (item) {
+                            for (let key in item) {
+                                if (typeof item[key] === 'object' && item[key] !== null && Object.keys(item[key]).length === 0) {
+                                    item[key] = null;
+                                }
+                            }
+                            return item;
+                        });
+                    }
+                },
+                "scrollX": true,
+                "autoWidth": false,
+                "deferRender": true,
+                "columns": [
+                    {
+                        "data": "training_date",
+                        "render": function (data, type, row) {
+                            return formatDate(data);
+                        }
+                    },
+                    { "data": "source" },
+                    { "data": "title" },
+                    {
+                        "data": "finish_at",
+                        "render": function (data, type, row) {
+                            var status = row.status;
+                            return status === "FINISHED" ? status + "<br>" + (formatDate(data) ?? "") : status;
+                        }
+                    },
+                    {
+                        data: "participants",
+                        render: function (data) {
+                            if (!data) return "";
+                            try {
+                                let items = JSON.parse(data);
+                                if (!Array.isArray(items)) return "";
+                                let html = "<ol style='padding-left:15px;'>";
+                                items.forEach(function (p) {
+                                    html += `<li>${p.nrp} - ${p.name}</li>`;
+                                });
+                                html += "</ol>";
+                                return html;
+                            } catch {
+                                return data;
+                            }
+                        }
+                    },
+                    {
+                        data: "recommendation",
+                        render: function (data, type, row, meta) {
+                            if (!data) return "";
+
+                            let decision = {};
+                            try {
+                                decision = JSON.parse(row.decision || "{}");
+                            } catch { }
+
+                            let selectedName = null;
+                            if (decision.decision === "recommendation" && decision.choice) {
+                                selectedName = decision.choice.course_name || decision.choice.vendor_name || null;
+                            }
+
+                            let html = "<ul style='padding-left:15px;'>";
+
+                            try {
+                                let items = JSON.parse(data);
+                                if (!Array.isArray(items)) items = [];
+
+                                items.forEach(function (rec) {
+                                    let shortText = rec.course_name || rec.vendor_name || "";
+                                    let checked = (selectedName && shortText === selectedName) ? " ✅" : "";
+                                    html += `<li>${shortText}${checked}</li>`;
+                                });
+
+                                if (decision.decision === "other" && decision.choice) {
+                                    let choice = decision.choice;
+                                    let choiceName = choice.course_name || choice.vendor_name || "Custom Course";
+                                    html += `<li>${choiceName} ✅</li>`;
+                                }
+                            } catch {
+                                return data;
+                            }
+
+                            html += `</ul><button type="button" class="btn btn-link btn-sm p-0 btn-readmore" data-row="${meta.row}">Read More</button>`;
+                            return html;
+                        }
+                    },
+                    {
+                        data: "training_id",
+                        render: function (data, type, row) {
+                            let menu = "";
+
+                            const isApproved = row.status === "APPROVED";
+                            const isDraft = row.status === "DRAFT";
+                            const isDisabled = !row.recommendation || Object.keys(row.recommendation).length === 0;
+
+                            if (role === "IT HEAD") {
+                                menu = `
+                                    <li><a class="dropdown-item btn-recommendation ${isApproved ? "disabled" : ""}"
+                                           data-id="${data}" data-source="${row.source}" href="#">Find Recommendation</a></li>
+                                    <li><a class="dropdown-item btn-approve ${isApproved || isDisabled ? "disabled" : ""}"
+                                           data-id="${data}" href="#">Approve</a></li>
+                                    <li><a class="dropdown-item btn-progress ${isDraft ? "disabled" : ""}"
+                                           data-id="${data}" href="#">Progress</a></li>
+                                    <li><a class="dropdown-item btn-delete text-danger ${isApproved ? "disabled" : ""}"
+                                           data-id="${data}" href="#">Delete</a></li>
+                                `;
+                            } else if (role === "IT ANALYST") {
+                                            menu = `
+                                    <li><a class="dropdown-item btn-recommendation ${isApproved ? "disabled" : ""}"
+                                           data-id="${data}" data-source="${row.source}" href="#">Find Recommendation</a></li>
+                                    <li><a class="dropdown-item btn-delete text-danger ${isApproved ? "disabled" : ""}"
+                                           data-id="${data}" href="#">Delete</a></li>
+                                `;
+                            } else if (role === "HR") {
+                                            menu = `
+                                    <li><a class="dropdown-item btn-progress ${isDraft ? "disabled" : ""}"
+                                           data-id="${data}" href="#">Progress</a></li>
+                                `;
+                            }
+
+                            return `
+                                <div class="dropdown">
+                                    <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                        <i class="bi bi-three-dots-vertical text-white"></i>
+                                    </button>
+                                    <ul class="dropdown-menu">
+                                        ${menu}
+                                    </ul>
+                                </div>
+                            `;
+                        }
+                    }
+                ]
+            });
+
+            $('#tblTrainings').on('click', '.btn-progress', function (e) {
+                e.preventDefault();
+                const trainingId = $(this).data('id');
+                window.location.href = `/Training/Progress?trainingId=${trainingId}`;
+            });
+
+            let employees = [];
+
+            $.ajax({
+                url: '/Employee/GetAll',
+                method: 'GET',
+                success: function (data) {
+                    employees = data;
+                }
+            });
+
+            $('input[name="source"]').on('change', function () {
+                const source = $(this).val();
+                const container = $('#participantContainer');
+                container.empty();
+
+                if (source === "UDEMY") {
+                    let select = $('<select class="form-select" name="participant" required></select>');
+                    select.append('<option value="">-- Select Employee --</option>');
+                    employees.forEach(e => {
+                        select.append(`<option value="${e.nrp}">${e.nrp} - ${e.employee_name} - ${e.department_name}</option>`);
+                    });
+                    container.append(select);
+                } else if (source === "VENDOR") {
+                    employees.forEach(e => {
+                        let checkbox = $(`
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="participant" value="${e.nrp}" id="emp_${e.nrp}">
+                                        <label class="form-check-label" for="emp_${e.nrp}">${e.nrp} - ${e.employee_name} - ${e.department_name}</label>
+                            </div>
+                        `);
+                        container.append(checkbox);
+                    });
+                }
+            });
+
+            $('#formTraining').on('submit', function (e) {
+                e.preventDefault();
+
+                let formData = $(this).serializeArray();
+                let participants = [];
+
+                const source = $('input[name="source"]:checked').val();
+
+                let payload = {
+                    source: $('input[name="source"]:checked').val(),
+                    title: $('#trainingTitle').val(),
+                    training_date: $('#trainingDate').val(),
+                    participant: (function () {
+                        const source = $('input[name="source"]:checked').val();
+                        if (source === "VENDOR") {
+                            return $('input[name="participant"]:checked').map(function () {
+                                return { nrp: this.value };
+                            }).get();
+                        } else {
+                            return [{ nrp: $('select[name="participant"]').val() }];
+                        }
+                    })()
+                };
+
+                $.ajax({
+                    url: '/Training/InsertTraining',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(payload),
+                    success: function (res) {
+                        if (res.success) {
+                            $('#tblTrainings').DataTable().ajax.reload(null, false);
+                            $('#modalTraining').modal('hide');
+                            showToast('Training added successfully.', 'success');
+                        } else {
+                            showToast('Failed to add training.', 'danger');
+                        }
+                    },
+                    error: function (err) {
+                        let message = err.responseText || 'Failed to add training.';
+                        showToast(message, 'danger');
+                    }
+                });
+            });
+
+            $('#tblTrainings').on('click', '.btn-readmore', function () {
+                const rowIndex = $(this).data('row');
+                const table = $('#tblTrainings').DataTable();
+                const rowData = table.row(rowIndex).data();
+
+                let items = [];
+                try {
+                    items = JSON.parse(rowData.recommendation || "[]");
+                } catch { }
+
+                let decision = {};
+                try {
+                    decision = JSON.parse(rowData.decision || "{}");
+                } catch { }
+
+                let selectedName = decision.choice ? (decision.choice.course_name || decision.choice.vendor_name) : null;
+
+                let content = "<ul style='padding-left:15px;'>";
+
+                items.forEach(function (rec) {
+                    let shortText = rec.course_name || rec.vendor_name || "";
+                    let checked = (selectedName && shortText === selectedName) ? " ✅" : "";
+
+                    if (rec.course_name) {
+                        content += `<li>
+                        <strong>${rec.course_name}${checked}</strong><br/>
+                        Rating: ${rec.avg_rating} (${rec.total_rating} ratings)<br/>
+                        Duration: ${rec.total_hours} hours<br/>
+                        Price: Rp ${rec.price.toLocaleString()}<br/>
+                        Link: <a href="${rec.link}" target="_blank">${rec.link}</a>
+                    </li>`;
+                    } else if (rec.vendor_name) {
+                        content += `<li>
+                        <strong>${rec.vendor_name}${checked}</strong><br/>
+                        ${rec.description || ""}<br/>
+                        Duration: ${rec.total_days} days<br/>
+                        Price: Rp ${rec.price.toLocaleString()}<br/>
+                        Pitch Deck: <a href="${rec.pitch_deck}" target="_blank" class="d-block mt-1 existing-file">Open File</a>
+                    </li>`;
+                    }
+                });
+
+                if (decision.decision === "other" && decision.choice) {
+                    console.log("decision");
+                    console.log(decision);
+                    let choice = decision.choice;
+                    if (choice.course_name) {
+                        content += `<li>
+                        <strong>${choice.course_name} ✅</strong><br/>
+                        Rating: ${choice.avg_rating} (${choice.total_rating} ratings)<br/>
+                        Duration: ${choice.total_hours} hours<br/>
+                        Price: Rp ${choice.price.toLocaleString()}<br/>
+                        Link: <a href="${choice.link}" target="_blank">${choice.link}</a>
+                    </li>`;
+                    } else if (choice.vendor_name) {
+                        console.log(choice);
+                        content += `<li>
+                        <strong>${choice.vendor_name} ✅</strong><br/>
+                        ${choice.description || ""}<br/>
+                        Duration: ${choice.total_days} days<br/>
+                        Price: Rp ${Number(choice.price || 0).toLocaleString()}<br/>
+                        Pitch Deck: <a href="${choice.pitch_deck || "-"}" target="_blank" class="d-block mt-1 existing-file">Open File</a>
+                    </li>`;
+                    }
+                }
+
+                content += "</ul>";
+
+                $('#modalRecommendationContent').html(content);
+
+                var modal = new bootstrap.Modal(document.getElementById('modalRecommendationDetail'));
+                modal.show();
+            });
+
+            let selectedTrainingId = null;
+            $('#tblTrainings').on('click', '.btn-delete', function (e) {
+                e.preventDefault();
+
+                const trainingId = $(this).data('id');
+                const rowData = $('#tblTrainings').DataTable().row($(this).parents('tr')).data();
+
+                selectedTrainingId = trainingId;
+
+                $('#deleteTrainingId').text(rowData.source);
+                $('#deleteTrainingTitle').text(rowData.title);
+
+                $('#modalDeleteTraining').modal('show');
+            });
+
+            $('#btnConfirmDeleteTraining').on('click', function () {
+                if (!selectedTrainingId) return;
+
+                $.ajax({
+                    url: `/Training/Delete/${selectedTrainingId}`,
+                    type: "DELETE",
+                    success: function (res) {
+                        if (res.success) {
+                            $('#modalDeleteTraining').modal('hide');
+                            $('#tblTrainings').DataTable().ajax.reload(null, false);
+                            showToast('Training deleted successfully.', 'success');
+                        } else {
+                            showToast('Failed to delete training.', 'danger');
+                        }
+                    },
+                    error: function (err) {
+                        let message = err.responseText || 'Failed to delete training.';
+                        showToast(message, 'danger');
+                    }
+                });
+            });
+
+            var currentSource;
+            $('#tblTrainings').on('click', '.btn-approve', function (e) {
+                e.preventDefault();
+                const trainingId = $(this).data('id');
+                $('#approveTrainingId').val(trainingId);
+
+                $('#formApproveTraining')[0].reset();
+                $('#recommendationList, #manualInputUdemy, #manualInputVendor').addClass('d-none');
+                $('#recommendationOptions').empty();
+
+                const table = $('#tblTrainings').DataTable();
+                const rowData = table.rows().data().toArray().find(r => r.training_id === trainingId);
+
+                currentSource = rowData ? rowData.source : null;
+
+                if (rowData && rowData.recommendation) {
+                    try {
+                        let recs = JSON.parse(rowData.recommendation || "[]");
+                        if (Array.isArray(recs) && recs.length > 0) {
+                            let html = '';
+                            recs.forEach((rec, i) => {
+                                let label = '';
+                                if (rec.course_name) {
+                                    label = `
+                                    <strong>${rec.course_name}</strong><br/>
+                                    Rating: ${rec.avg_rating} (${rec.total_rating} ratings)<br/>
+                                    Duration: ${rec.total_hours} hours<br/>
+                                    Price: Rp ${Number(rec.price).toLocaleString()}<br/>
+                                    Link: <a href="${rec.link}" target="_blank">${rec.link}</a>`;
+                                } else if (rec.vendor_name) {
+                                    label = `
+                                    <strong>${rec.vendor_name}</strong><br/>
+                                    ${rec.description || ""}<br/>
+                                    Duration: ${rec.total_days} days<br/>
+                                    Price: Rp ${Number(rec.price).toLocaleString()}<br/>
+                                    Pitch Deck: <a href="${rec.pitch_deck || "-"}" target="_blank" class="d-block mt-1 existing-file">Open File</a>`;
+                                }
+
+                                html += `
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio"
+                                        name="recommendation_choice"
+                                        id="rec_${i}" value='${JSON.stringify(rec)}'
+                                        ${i === 0 ? "checked required" : ""}>
+                                    <label class="form-check-label" for="rec_${i}">
+                                        ${label}
+                                    </label>
+                                </div>`;
+                            });
+                            $('#recommendationOptions').html(html);
+                        } else {
+                            $('#recommendationOptions').html('<em>No recommendations available.</em>');
+                        }
+                    } catch {
+                        $('#recommendationOptions').html('<em>Invalid recommendation format.</em>');
+                    }
+                } else {
+                    $('#recommendationOptions').html('<em>No recommendations available.</em>');
+                }
+
+                $('#modalApproveTraining').modal('show');
+            });
+
+            $('input[name="decision"]').on('change', function () {
+                if ($(this).val() === 'recommendation') {
+                    $('#recommendationList').removeClass('d-none');
+                    $('#manualInputUdemy, #manualInputVendor').addClass('d-none');
+
+                    $('#recommendationOptions input').prop('required', true);
+                    $('#manualInputUdemy input, #manualInputVendor input, #manualInputVendor textarea').prop('required', false);
+
+                } else {
+                    $('#recommendationList').addClass('d-none');
+
+                    if (currentSource === "UDEMY") {
+                        $('#manualInputUdemy').removeClass('d-none');
+                        $('#manualInputVendor').addClass('d-none');
+
+                        $('#manualInputUdemy input').prop('required', true);
+                        $('#manualInputVendor input, #manualInputVendor textarea').prop('required', false);
+
+                    } else if (currentSource === "VENDOR") {
+                        $('#manualInputVendor').removeClass('d-none');
+                        $('#manualInputUdemy').addClass('d-none');
+
+                        $('#manualInputVendor input, #manualInputVendor textarea').prop('required', true);
+                        $('#manualInputUdemy input').prop('required', false);
+                    }
+                }
+            });
+
+            $('#formApproveTraining').on('submit', function (e) {
+                e.preventDefault();
+
+                const trainingId = $('#approveTrainingId').val();
+                const table = $('#tblTrainings').DataTable();
+                const rowData = table.rows().data().toArray().find(r => r.training_id === trainingId);
+                const source = rowData?.source || 'UDEMY';
+                const decision = $('input[name="decision"]:checked').val();
+
+                let formData = new FormData();
+                formData.append("training_id", trainingId);
+                formData.append("decision", decision);
+
+                if (decision === 'recommendation') {
+                    const choice = $('#recommendationOptions input:checked').val();
+                    formData.append("choice", choice);
+
+                    const selected = $('#recommendationOptions input:checked').data('json');
+                    if (selected) {
+                        formData.append("selected", JSON.stringify(selected));
+                    }
+                } else {
+                    if (source === 'UDEMY') {
+                        formData.append("choice", JSON.stringify({
+                            course_name: $('input[name="course_name"]').val(),
+                            total_hours: parseInt($('input[name="total_hours"]').val() || 0, 10),
+                            price: parseFloat($('input[name="price_udemy"]').val() || 0),
+                            avg_rating: parseFloat($('input[name="avg_rating"]').val() || 0),
+                            total_rating: parseInt($('input[name="total_rating"]').val() || 0, 10),
+                            link: $('input[name="link"]').val()
+                        }));
+                    } else if (source === 'VENDOR') {
+                        formData.append("choice", JSON.stringify({
+                            vendor_name: $('input[name="vendor_name"]').val(),
+                            total_days: parseInt($('input[name="total_days"]').val() || 0, 10),
+                            description: $('textarea[name="description"]').val(),
+                            price: parseFloat($('input[name="price_vendor"]').val() || 0)
+                        }));
+
+                        const fileInput = $('input[name="pitch_deck"]')[0];
+                        if (fileInput && fileInput.files.length > 0) {
+                            formData.append("pitch_deck", fileInput.files[0]);
+                        }
+                    }
+                }
+
+                $.ajax({
+                    url: '/Training/Approve',
+                    type: 'POST',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    success: function (res) {
+                        if (res.success) {
+                            $('#modalApproveTraining').modal('hide');
+                            $('#tblTrainings').DataTable().ajax.reload(null, false);
+                            showToast('Training approved successfully.', 'success');
+                        } else {
+                            showToast(res.message || 'Failed to approve training.', 'danger');
+                        }
+                    },
+                    error: function () {
+                        showToast('Error approving training.', 'danger');
+                    }
+                });
+            });
+
+            $('#btnEmailHr').click(function () {
+                $.ajax({
+                    url: '/Training/GetEmailPreview',
+                    type: 'GET',
+                    success: function (data) {
+                        var tbody = $('#tblEmailPreview tbody');
+                        tbody.empty();
+                        data.forEach(function (item) {
+                            var price = item.decision_price ? "Rp " + parseInt(item.decision_price).toLocaleString() : "-";
+                            var date = item.training_date ? new Date(item.training_date).toLocaleDateString('en-GB', {
+                                day: '2-digit', month: 'short', year: 'numeric'
+                            }) : "-";
+
+                            var rowClass = (!item.training_id || (item.status && item.status.toUpperCase() != 'APPROVED')) ? 'table-danger' : '';
+                            tbody.append(`<tr class="${rowClass}">
+                                <td>${item.title || '-'}</td>
+                                <td>${item.source || '-'}</td>
+                                <td>${item.participant_name || '-'}</td>
+                                <td>${item.decision_name || '-'}</td>
+                                <td class="text-end">${price}</td>
+                                <td>${date}</td>
+                            </tr>`);
+                        });
+
+                        $('#modalEmailPreview').modal('show');
+                    },
+                    error: function () {
+                        showToast('Failed to get training preview.', 'danger');
+                    }
+                });
+            });
+
+            $('#btnSendEmail').click(function () {
+                var hasRedRow = $('#tblEmailPreview tbody tr.table-danger').length > 0;
+
+                if (hasRedRow) {
+                    showToast('Cannot send email. Some participants are missing training or not approved.', 'danger');
+                    return;
+                }
+
+                $.ajax({
+                    url: '/Training/EmailHr',
+                    type: 'POST',
+                    success: function (response) {
+                        showToast(response.message, 'success');
+                        $('#modalEmailPreview').modal('hide');
+                    },
+                    error: function () {
+                        showToast('Failed to send email.', 'danger');
+                    }
+                });
+            });
+
+            let currentTrainingId = null;
+            let currentTrainingSource = null;
+
+            $(document).on('click', '.btn-recommendation', function () {
+                currentTrainingId = $(this).data('id');
+                currentTrainingSource = ($(this).data('source') || '').toUpperCase();
+
+                $('#tblRecommendations thead tr').empty();
+                $('#tblRecommendations tbody').empty();
+
+                if (currentTrainingSource === 'UDEMY') {
+                    $('#tblRecommendations thead tr').append(`
+                    <th>Course Name <span class="text-danger">*</span></th>
+                    <th>Price <span class="text-danger">*</span></th>
+                    <th>Avg Rating <span class="text-danger">*</span></th>
+                    <th>Total Rating <span class="text-danger">*</span></th>
+                    <th>Total Hours <span class="text-danger">*</span></th>
+                    <th>Link <span class="text-danger">*</span></th>
+                    <th>Action</th>
+                `);
+                } else {
+                    $('#tblRecommendations thead tr').append(`
+                    <th>Vendor Name <span class="text-danger">*</span></th>
+                    <th>Description <span class="text-danger">*</span></th>
+                    <th>Price <span class="text-danger">*</span></th>
+                    <th>Total Days <span class="text-danger">*</span></th>
+                    <th>Pitch Deck <span class="text-danger">*</span></th>
+                    <th>Action</th>
+                `);
+                }
+
+                $.getJSON(`/Training/GetRecommendations/${currentTrainingId}`, function (res) {
+                    if (res && res.length > 0) {
+                        res.forEach(r => {
+                            if (currentTrainingSource === 'UDEMY') {
+                                $('#tblRecommendations tbody').append(`
+                            <tr>
+                                <td><input type="text" class="form-control course_name" value="${r.course_name || ''}" /></td>
+                                <td><input type="number" class="form-control price" value="${r.price || 0}" /></td>
+                                <td><input type="number" step="0.1" class="form-control avg_rating" value="${r.avg_rating || 0}" /></td>
+                                <td><input type="number" class="form-control total_rating" value="${r.total_rating || 0}" /></td>
+                                <td><input type="number" class="form-control total_hours" value="${r.total_hours || 0}" /></td>
+                                <td><input type="text" class="form-control link" value="${r.link || ''}" /></td>
+                                <td><button type="button" class="btn btn-danger btn-sm btn-remove-row">Remove</button></td>
+                            </tr>
+                        `);
+                            } else {
+                                $('#tblRecommendations tbody').append(`
+                            <tr>
+                                <td><input type="text" class="form-control vendor_name" value="${r.vendor_name || ''}" /></td>
+                                <td><input type="text" class="form-control description" value="${r.description || ''}" /></td>
+                                <td><input type="number" class="form-control price" value="${r.price || 0}" /></td>
+                                <td><input type="number" class="form-control total_days" value="${r.total_days || 0}" /></td>
+                                <td>
+                                    <input type="file" class="form-control pitch_deck" />
+                                            ${r.pitch_deck ? `<a href="${r.pitch_deck}" target="_blank" class="d-block mt-1 existing-file">Open File</a>` : ''}
+                                </td>
+                                <td><button type="button" class="btn btn-danger btn-sm btn-remove-row">Remove</button></td>
+                            </tr>
+                        `);
+                            }
+                        });
+                    } else {
+                        if (currentTrainingSource === 'UDEMY') {
+                            addRecommendationRowUdemy();
+                        } else {
+                            addRecommendationRowVendor();
+                        }
+                    }
+                });
+
+                $('#modalRecommendation').modal('show');
+            });
+
+            function addRecommendationRowUdemy() {
+                $('#tblRecommendations tbody').append(`
+                <tr>
+                    <td><input type="text" class="form-control course_name" /></td>
+                    <td><input type="number" class="form-control price" /></td>
+                    <td><input type="number" step="0.1" class="form-control avg_rating" /></td>
+                    <td><input type="number" class="form-control total_rating" /></td>
+                    <td><input type="number" class="form-control total_hours" /></td>
+                    <td><input type="text" class="form-control link" /></td>
+                    <td><button type="button" class="btn btn-danger btn-sm btn-remove-row">Remove</button></td>
+                </tr>
+            `);
+            }
+
+            function addRecommendationRowVendor(existing = {}) {
+                const vendor_name = existing.vendor_name || '';
+                const description = existing.description || '';
+                const price = existing.price || 0;
+                const total_days = existing.total_days || 0;
+                const pitch_deck_path = existing.pitch_deck || '';
+
+                $('#tblRecommendations tbody').append(`
+                    <tr>
+                        <td><input type="text" class="form-control vendor_name" value="${vendor_name}" /></td>
+                        <td><input type="text" class="form-control description" value="${description}" /></td>
+                        <td><input type="number" class="form-control price" value="${price}" /></td>
+                        <td><input type="number" class="form-control total_days" value="${total_days}" /></td>
+                        <td>
+                            <input type="file" class="form-control pitch_deck" />
+                                    ${pitch_deck_path ? `<a href="${pitch_deck_path}" target="_blank" class="d-block mt-1 existing-file">Open File</a>` : ''}
+                        </td>
+                        <td><button type="button" class="btn btn-danger btn-sm btn-remove-row">Remove</button></td>
+                    </tr>
+                `);
+            }
+
+            $('#btnAddRecommendation').click(function () {
+                if (currentTrainingSource.toUpperCase() === 'UDEMY') {
+                    addRecommendationRowUdemy();
+                } else {
+                    addRecommendationRowVendor();
+                }
+            });
+
+            $(document).on('click', '.btn-remove-row', function () {
+                $(this).closest('tr').remove();
+            });
+
+            $('#btnSaveRecommendation').click(function () {
+                let isValid = true;
+                let formData = new FormData();
+
+                $('#tblRecommendations tbody tr').each(function (index) {
+                    let row = $(this);
+
+                    if (currentTrainingSource.toUpperCase() === 'UDEMY') {
+                        const course_name = row.find('.course_name').val().trim();
+                        const price = row.find('.price').val().trim();
+                        const avg_rating = row.find('.avg_rating').val().trim();
+                        const total_hours = row.find('.total_hours').val().trim();
+                        const total_rating = row.find('.total_rating').val().trim();
+                        const link = row.find('.link').val().trim();
+
+                        if (!course_name || !price || !avg_rating || !total_hours || !total_rating || !link) {
+                            isValid = false;
+                            row.addClass('table-danger');
+                        } else {
+                            row.removeClass('table-danger');
+                            formData.append(`course_name_${index}`, course_name);
+                            formData.append(`price_${index}`, price);
+                            formData.append(`avg_rating_${index}`, avg_rating);
+                            formData.append(`total_hours_${index}`, total_hours);
+                            formData.append(`total_rating_${index}`, total_rating);
+                            formData.append(`link_${index}`, link);
+                        }
+                    } else {
+                        const vendor_name = row.find('.vendor_name').val().trim();
+                        const description = row.find('.description').val().trim();
+                        const price = row.find('.price').val().trim();
+                        const total_days = row.find('.total_days').val().trim();
+                        const fileInput = row.find('.pitch_deck')[0];
+                        const existingFile = row.find('.existing-file').attr('href') || null;
+
+                        if (!vendor_name || !description || !price || !total_days || (!fileInput.files.length && !existingFile)) {
+                            isValid = false;
+                            row.addClass('table-danger');
+                        } else {
+                            row.removeClass('table-danger');
+
+                            formData.append(`vendor_name_${index}`, vendor_name);
+                            formData.append(`description_${index}`, description);
+                            formData.append(`price_${index}`, price);
+                            formData.append(`total_days_${index}`, total_days);
+
+                            if (fileInput.files.length > 0) {
+                                formData.append(`pitch_deck_${index}`, fileInput.files[0]);
+                            } else if (existingFile) {
+                                formData.append(`pitch_deck_existing_${index}`, existingFile);
+                            }
+                        }
+                    }
+                });
+
+                if (!isValid) {
+                    showToast('Please fill all required fields and upload files for vendor recommendations!', 'danger');
+                    return;
+                }
+
+                formData.append("training_id", currentTrainingId);
+                formData.append("source", currentTrainingSource);
+
+                $.ajax({
+                    url: '/Training/SaveRecommendation',
+                    type: 'POST',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    success: function (res) {
+                        showToast('Recommendations saved successfully!', 'success');
+                        $('#tblTrainings').DataTable().ajax.reload(null, false);
+                        $('#modalRecommendation').modal('hide');
+                    },
+                    error: function () {
+                        showToast('Failed to save recommendations.', 'danger');
+                    }
+                });
+            });
+
+            $('#btnFilter').on('click', function () {
+                dt.ajax.reload();
+            });
+        });
+    </script>
+}

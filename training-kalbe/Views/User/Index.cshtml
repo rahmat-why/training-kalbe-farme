@@ -1,0 +1,318 @@
+﻿@{
+    ViewData["Title"] = "User";
+}
+
+<h5 class="mb-3">User Data</h5>
+
+<button class="btn btn-primary btn-sm mb-3" id="btnAddUser">
+    <i class="bi bi-plus-lg"></i> Add
+</button>
+
+<table id="tblUsers" class="table table-bordered table-striped">
+    <thead>
+        <tr>
+            <th>User ID</th>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Username</th>
+            <th>Password</th>
+            <th>Created At</th>
+            <th>Updated At</th>
+            <th>Created By</th>
+            <th>Updated By</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+    <tbody></tbody>
+</table>
+
+<div class="modal" id="modalAddUser" tabindex="-1" aria-labelledby="modalAddUserLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="formAddUser">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalAddUserLabel">Add User</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="add_name" class="form-label">Name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="add_name" name="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="add_email" class="form-label">Email <span class="text-danger">*</span></label>
+                        <input type="email" class="form-control" id="add_email" name="email" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="add_role" class="form-label">Role <span class="text-danger">*</span></label>
+                        <select class="form-control" id="add_role" name="role" required>
+                            <option value="" disabled selected>-- Select Role --</option>
+                            <option value="IT ANALYST">IT ANALYST</option>
+                            <option value="IT HEAD">IT HEAD</option>
+                            <option value="HR">HR</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="add_username" class="form-label">Username <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="add_username" name="username" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="add_password" class="form-label">Password <span class="text-danger">*</span></label>
+                        <input type="password" class="form-control" id="add_password" name="password" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal" id="modalEditUser" tabindex="-1" aria-labelledby="modalEditUserLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="formEditUser">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalEditUserLabel">Edit User</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="edit_user_id">
+                    <div class="mb-3">
+                        <label for="edit_name" class="form-label">Name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="edit_name" name="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="edit_email" class="form-label">Email <span class="text-danger">*</span></label>
+                        <input type="email" class="form-control" id="edit_email" name="email" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="edit_role" class="form-label">Role <span class="text-danger">*</span></label>
+                        <select class="form-control" id="edit_role" name="role" required>
+                            <option value="" disabled selected>-- Select Role --</option>
+                            <option value="IT ANALYST">IT ANALYST</option>
+                            <option value="IT HEAD">IT HEAD</option>
+                            <option value="HR">HR</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="edit_username" class="form-label">Username <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="edit_username" name="username" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="edit_password" class="form-label">Password</label>
+                        <input type="password" class="form-control" id="edit_password" name="password" placeholder="Leave blank if not changing">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal" id="modalDeleteUser" tabindex="-1" aria-labelledby="modalDeleteUserLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title" id="modalDeleteUserLabel">Confirm Delete</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                Are you sure you want to delete this user? <br>
+                <strong id="deleteUserId"></strong> - <strong id="deleteUserName"></strong>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" id="btnConfirmDeleteUser">Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css" />
+
+    <script>
+        $(document).ready(function () {
+            $('#tblUsers').DataTable({
+                "ajax": {
+                    "url": "/User/GetUsers",
+                    "type": "GET",
+                    "datatype": "json",
+                    "dataSrc": function (json) {
+                        return convertEmptyObjectToNull(json);
+                    }
+                },
+                "columns": [
+                    { "data": "user_id" },
+                    { "data": "name" },
+                    { "data": "email" },
+                    { "data": "role" },
+                    { "data": "username" },
+                    { "data": "password" },
+                    {
+                        data: "created_at",
+                        render: function (data) {
+                            return formatDate(data);
+                        }
+                    },
+                    {
+                        data: "updated_at",
+                        render: function (data) {
+                            return formatDate(data);
+                        }
+                    },
+                    { "data": "created_by" },
+                    { "data": "updated_by" },
+                    {
+                        data: "user_id",
+                        render: function (data, type, row) {
+                            return `
+                                        <div class="dropdown">
+                                            <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                                <i class="bi bi-three-dots-vertical text-white"></i>
+                                            </button>
+                                            <ul class="dropdown-menu">
+                                                <li><a class="dropdown-item btn-edit" data-id="${data}" href="#">Edit</a></li>
+                                                <li><a class="dropdown-item btn-delete text-danger" data-user_id="${row.user_id}" data-name="${row.name}" href="#">Delete</a></li>
+                                            </ul>
+                                        </div>
+                                    `;
+                        }
+                    }
+                ]
+            });
+
+            $('#btnAddUser').click(function () {
+                $('#add_name, #add_role, #add_username, #add_password').val('');
+                const modal = new bootstrap.Modal(document.getElementById('modalAddUser'));
+                modal.show();
+            });
+
+            $('#formAddUser').on('submit', function (e) {
+                e.preventDefault();
+
+                const payload = {
+                    name: $('#add_name').val(),
+                    role: $('#add_role').val(),
+                    username: $('#add_username').val(),
+                    email: $('#add_email').val(),
+                    password: $('#add_password').val()
+                };
+
+                $.ajax({
+                    url: '/User/InsertUser',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(payload),
+                    success: function () {
+                        $('#modalAddUser').modal('hide');
+                        $('#tblUsers').DataTable().ajax.reload(null, false);
+                        showToast('User added successfully!', 'success');
+                    },
+                    error: function (xhr) {
+                        showToast(xhr.responseText || 'Failed to add user', 'danger');
+                    }
+                });
+            });
+
+            $('#tblUsers').on('click', '.btn-edit', function () {
+                const userId = $(this).data('id');
+
+                $.ajax({
+                    url: `/User/GetUser/${userId}`,
+                    type: 'GET',
+                    dataType: 'json',
+                    success: function (user) {
+                        if (user) {
+                            $('#edit_user_id').val(user.user_id);
+                            $('#edit_name').val(user.name);
+                            $('#edit_role').val(user.role);
+                            $('#edit_username').val(user.username);
+                            $('#edit_email').val(user.email);
+                            $('#edit_password').val('');
+
+                            const modal = new bootstrap.Modal(document.getElementById('modalEditUser'));
+                            modal.show();
+                        } else {
+                            showToast('User not found.', 'warning');
+                        }
+                    },
+                    error: function (err) {
+                        let message = err.responseText || 'Failed to get user.';
+                        showToast(message, 'danger');
+                    }
+                });
+            });
+
+            $('#formEditUser').on('submit', function (e) {
+                e.preventDefault();
+                const payload = {
+                    user_id: $('#edit_user_id').val(),
+                    name: $('#edit_name').val(),
+                    role: $('#edit_role').val(),
+                    username: $('#edit_username').val(),
+                    email: $('#edit_email').val(),
+                    password: $('#edit_password').val()
+                };
+
+                $.ajax({
+                    url: '/User/UpdateUser',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(payload),
+                    success: function () {
+                        $('#modalEditUser').modal('hide');
+                        $('#tblUsers').DataTable().ajax.reload(null, false);
+                        showToast('User updated successfully!', 'success');
+                        form.classList.remove('was-validated');
+                    },
+                    error: function (xhr) {
+                        showToast(xhr.responseText || 'Failed to update user', 'danger');
+                    }
+                });
+            });
+
+            let deleteUserId = null;
+            $('#tblUsers').on('click', '.btn-delete', function (e) {
+                e.preventDefault();
+                const userId = $(this).data('user_id');
+                const userName = $(this).data('name');
+
+                deleteUserId = userId;
+
+                $('#deleteUserId').text(userId);
+                $('#deleteUserName').text(userName);
+
+                const modal = new bootstrap.Modal(document.getElementById('modalDeleteUser'));
+                modal.show();
+            });
+
+            $('#btnConfirmDeleteUser').click(function () {
+                $.ajax({
+                    url: '/User/DeleteUser',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify({ user_id: deleteUserId }),
+                    success: function () {
+                        $('#modalDeleteUser').modal('hide');
+                        $('#tblUsers').DataTable().ajax.reload(null, false);
+                        showToast('User deleted successfully!', 'success');
+                    },
+                    error: function (xhr) {
+                        let message = xhr.responseText || 'Failed to delete user.';
+                        showToast(message, 'danger');
+                    }
+                });
+            });
+        });
+    </script>
+}

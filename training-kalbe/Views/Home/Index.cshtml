@@ -1,0 +1,209 @@
+﻿@{
+    ViewData["Title"] = "Dashboard";
+}
+
+<h2 class="mb-4">Dashboard Training</h2>
+
+<div class="row mb-3">
+    <div class="col-md-3">
+        <select id="chartYear" class="form-select">
+            <option value="">-- Select Year --</option>
+            @for (var y = DateTime.Now.Year; y >= 2000; y--)
+            {
+                <option value="@y">@y</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select id="chartSemester" class="form-select">
+            <option value="">-- Select Semester --</option>
+            <option value="1">Semester 1 (Jan - Jun)</option>
+            <option value="2">Semester 2 (Jul - Dec)</option>
+        </select>
+    </div>
+    <div class="col-md-3">
+        <button id="btnChartFilter" class="btn btn-primary">Filter Chart</button>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-4 mb-3">
+        <div class="card h-100">
+            <div class="card-header text-center">Employee Status</div>
+            <div class="card-body"><canvas id="statusChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-md-4 mb-3">
+        <div class="card h-100">
+            <div class="card-header text-center">Total Training (UDEMY vs VENDOR)</div>
+            <div class="card-body"><canvas id="totalTrainingChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-md-4 mb-3">
+        <div class="card h-100">
+            <div class="card-header text-center">Cost Training (UDEMY vs VENDOR)</div>
+            <div class="card-body"><canvas id="costChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-8 mb-3">
+        <div class="card h-100">
+            <div class="card-header text-center">Progress Training</div>
+            <div class="card-body"><canvas id="progressChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-md-4 mb-3">
+        <div class="card h-100">
+            <div class="card-header text-center">Progress UDEMY vs VENDOR</div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label><strong>UDEMY</strong> (<span id="actual_udemy"></span> / <span id="target_udemy"></span>) hours</label>
+                    <div class="progress">
+                        <div id="udemyProgress" class="progress-bar progress-bar-striped bg-info"
+                             role="progressbar" style="width: 0%" aria-valuenow="0">
+                            0%
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <label><strong>VENDOR</strong> (<span id="actual_vendor"></span> / <span id="target_vendor"></span>) days</label>
+                    <div class="progress">
+                        <div id="vendorProgress" class="progress-bar progress-bar-striped bg-danger"
+                             role="progressbar" style="width: 0%" aria-valuenow="0">
+                            0%
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    // store chart instances globally
+    let charts = {};
+
+    $(document).ready(function () {
+        const now = new Date();
+        const year = now.getFullYear();
+        const semester = (now.getMonth() + 1) <= 6 ? 1 : 2;
+
+        // default dropdown values
+        $('#chartYear').val(year);
+        $('#chartSemester').val(semester);
+
+        // load default charts
+        loadCharts(year, semester);
+
+        // reload on filter button click
+        $('#btnChartFilter').on('click', function () {
+            const y = $('#chartYear').val();
+            const s = $('#chartSemester').val();
+            loadCharts(y, s);
+        });
+    });
+
+    function destroyChart(id) {
+        if (charts[id]) {
+            charts[id].destroy();
+            delete charts[id];
+        }
+    }
+
+    function loadCharts(year, semester) {
+        fetch(`@Url.Action("GetChartData")?year=${year}&semester=${semester}`)
+            .then(res => res.json())
+            .then(data => {
+                // === STATUS ===
+                destroyChart("statusChart");
+                charts["statusChart"] = new Chart(document.getElementById('statusChart'), {
+                    type: 'pie',
+                    data: {
+                        labels: data.statusCount.map(x => x.status),
+                        datasets: [{ data: data.statusCount.map(x => x.count), backgroundColor: ['#FF6384', '#36A2EB', '#FFCE56'] }]
+                    }
+                });
+
+                // === TOTAL TRAINING ===
+                destroyChart("totalTrainingChart");
+                charts["totalTrainingChart"] = new Chart(document.getElementById('totalTrainingChart'), {
+                    type: 'pie',
+                    data: {
+                        labels: data.totalTrainingSource.map(x => x.source),
+                        datasets: [{ data: data.totalTrainingSource.map(x => x.count), backgroundColor: ['#4BC0C0', '#9966FF'] }]
+                    }
+                });
+
+                // === COST ===
+                destroyChart("costChart");
+                charts["costChart"] = new Chart(document.getElementById('costChart'), {
+                    type: 'pie',
+                    data: {
+                        labels: data.costTraining.map(x => x.source),
+                        datasets: [{ data: data.costTraining.map(x => x.total), backgroundColor: ['#FF9F40', '#FF6384'] }]
+                    }
+                });
+
+                // === PROGRESS LINE CHART ===
+                destroyChart("progressChart");
+                const monthMap = formatMonthLabel(data.progressData);
+                const labelsRaw = [...new Set(data.progressData.map(p => p.month))].sort((a, b) => new Date(a + "-01") - new Date(b + "-01"));
+                const labels = labelsRaw.map(d => monthMap[d]);
+                const sources = [...new Set(data.progressData.map(p => p.source))];
+                const datasets = sources.map((s, idx) => ({
+                    label: s,
+                    data: labelsRaw.map(m => (data.progressData.find(p => p.source === s && p.month === m)?.totalProg) || 0),
+                    borderColor: idx === 0 ? '#36A2EB' : '#FF6384',
+                    backgroundColor: 'transparent',
+                    tension: 0.3
+                }));
+
+                charts["progressChart"] = new Chart(document.getElementById('progressChart'), {
+                    type: 'line',
+                    data: { labels, datasets },
+                    options: {
+                        responsive: true,
+                        plugins: { legend: { position: 'top' } },
+                        scales: {
+                            y: { beginAtZero: true, title: { display: true, text: 'Progress' } },
+                            x: { title: { display: true, text: 'Month' } }
+                        }
+                    }
+                });
+
+                // === PROGRESS BARS ===
+                updateProgressBars(data.progressPercentage);
+            });
+    }
+
+    function formatMonthLabel(progressData) {
+        const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        const map = {};
+        progressData.forEach(d => {
+            if (d.month) {
+                const [y, m] = d.month.split("-");
+                map[d.month] = `${monthNames[parseInt(m, 10) - 1]} ${y}`;
+            }
+        });
+        return map;
+    }
+
+    function updateProgressBars(progressPercentage) {
+        const udemy = progressPercentage.find(p => p.source === "UDEMY") || { percentage: 0, target: 0, actual: 0 };
+        const vendor = progressPercentage.find(p => p.source === "VENDOR") || { percentage: 0, target: 0, actual: 0 };
+
+        // UDEMY
+        $("#udemyProgress").css("width", `${udemy.percentage}%`).attr("aria-valuenow", udemy.percentage).text(`${udemy.percentage}%`);
+        $("#target_udemy").text(udemy.target);
+        $("#actual_udemy").text(udemy.actual);
+
+        // VENDOR
+        $("#vendorProgress").css("width", `${vendor.percentage}%`).attr("aria-valuenow", vendor.percentage).text(`${vendor.percentage}%`);
+        $("#target_vendor").text(vendor.target);
+        $("#actual_vendor").text(vendor.actual);
+    }
+</script>
