@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("training-kalbe")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e70d71b1fcea98a14b273382fd2d7dd79b4d4256")]
 [assembly: System.Reflection.AssemblyProductAttribute("training-kalbe")]
 [assembly: System.Reflection.AssemblyTitleAttribute("training-kalbe")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

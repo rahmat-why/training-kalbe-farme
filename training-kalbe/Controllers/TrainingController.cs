@@ -295,10 +295,19 @@ namespace training_kalbe.Controllers
             {
                 string source = model.GetProperty("source").GetString();
                 string title = model.GetProperty("title").GetString();
-                string trainingDate = model.GetProperty("training_date").GetString();
+                int semester = model.GetProperty("semester").GetInt32();
+                int year = model.GetProperty("year").GetInt32();
 
                 string participantJson = model.GetProperty("participant").ToString();
                 var participants = JsonSerializer.Deserialize<List<Dictionary<string, string>>>(participantJson);
+
+                DateTime semesterStart = semester == 1
+                    ? new DateTime(year, 1, 1)
+                    : new DateTime(year, 7, 1);
+
+                DateTime semesterEnd = semester == 1
+                    ? new DateTime(year, 6, 30)
+                    : new DateTime(year, 12, 31);
 
                 using var conn = new NpgsqlConnection(_configuration.GetConnectionString("PostgresConnection"));
                 conn.Open();
@@ -310,17 +319,18 @@ namespace training_kalbe.Controllers
                     using var cmdCheck = new NpgsqlCommand(@"
                 SELECT COUNT(*)
                 FROM public.trainings
-                WHERE training_date = @training_date
-                AND participant::text LIKE '%' || @nrp || '%'
+                WHERE training_date BETWEEN @semesterStart AND @semesterEnd
+                  AND participant::text LIKE '%' || @nrp || '%'
             ", conn);
 
-                    cmdCheck.Parameters.AddWithValue("training_date", DateTime.Parse(trainingDate));
+                    cmdCheck.Parameters.AddWithValue("semesterStart", semesterStart);
+                    cmdCheck.Parameters.AddWithValue("semesterEnd", semesterEnd);
                     cmdCheck.Parameters.AddWithValue("nrp", nrp);
 
                     int exists = Convert.ToInt32(cmdCheck.ExecuteScalar());
                     if (exists > 0)
                     {
-                        return BadRequest($"Participant already registered at {trainingDate}");
+                        return BadRequest($"Participant already registered in semester {semester} {year}");
                     }
                 }
 
@@ -348,7 +358,7 @@ namespace training_kalbe.Controllers
                     cmdInsert.Parameters.AddWithValue("training_id", newTrainingId);
                     cmdInsert.Parameters.AddWithValue("source", source);
                     cmdInsert.Parameters.AddWithValue("title", title);
-                    cmdInsert.Parameters.AddWithValue("training_date", DateTime.Parse(trainingDate));
+                    cmdInsert.Parameters.AddWithValue("training_date", DateTime.Today);
                     cmdInsert.Parameters.AddWithValue("participant", NpgsqlTypes.NpgsqlDbType.Jsonb, participantJson);
                     cmdInsert.Parameters.AddWithValue("created_by", "USR0000");
                     cmdInsert.Parameters.AddWithValue("status", "DRAFT");
@@ -550,11 +560,12 @@ namespace training_kalbe.Controllers
         }
 
         [HttpPost]
-        public IActionResult EmailHr()
+        public IActionResult EmailHr([FromBody] EmailHrRequest request)
         {
             var connString = _configuration.GetConnectionString("PostgresConnection");
-            using IDbConnection db = new NpgsqlConnection(connString);
+            using var db = new NpgsqlConnection(connString);
 
+            // --- ambil email HR ---
             var hrEmails = db.Query<string>(@"
         SELECT email 
         FROM public.users 
@@ -563,9 +574,34 @@ namespace training_kalbe.Controllers
 
             if (!hrEmails.Any())
             {
-                return BadRequest("No HR emails found in users table.");
+                return Json(new { success = false, message = "No HR emails found in users table." });
             }
 
+            // --- tentukan periode ---
+            DateTime? semesterStart = null, semesterEnd = null;
+            string semesterLabel;
+
+            if (request.Year.HasValue && request.Semester.HasValue)
+            {
+                if (request.Semester == 1)
+                {
+                    semesterStart = new DateTime(request.Year.Value, 1, 1);
+                    semesterEnd = new DateTime(request.Year.Value, 6, 30);
+                    semesterLabel = $"Semester 1 {request.Year}";
+                }
+                else
+                {
+                    semesterStart = new DateTime(request.Year.Value, 7, 1);
+                    semesterEnd = new DateTime(request.Year.Value, 12, 31);
+                    semesterLabel = $"Semester 2 {request.Year}";
+                }
+            }
+            else
+            {
+                semesterLabel = $"All Period {DateTime.Now:yyyy}";
+            }
+
+            // --- ambil data training ---
             var trainings = db.Query(@"
         SELECT
             e.nrp,
@@ -576,20 +612,43 @@ namespace training_kalbe.Controllers
             t.status,
             t.training_date,
             CASE
-                WHEN t.source ILIKE 'UDEMY' THEN t.decision::jsonb -> 'choice' ->> 'link'
+                WHEN t.source ILIKE 'UDEMY' 
+                    THEN t.decision::jsonb -> 'choice' ->> 'course_name'
                 ELSE t.decision::jsonb -> 'choice' ->> 'vendor_name'
             END AS decision_name,
+            CASE
+                WHEN t.source ILIKE 'UDEMY'
+                    THEN t.decision::jsonb -> 'choice' ->> 'link'
+                ELSE NULL
+            END AS decision_href,
             t.decision::jsonb -> 'choice' ->> 'price' AS decision_price
         FROM public.employees e
         LEFT JOIN public.trainings t
-            LEFT JOIN LATERAL jsonb_array_elements(t.participant::jsonb) AS p(obj)
-                ON TRUE
+            LEFT JOIN LATERAL jsonb_array_elements(t.participant::jsonb) AS p(obj) ON TRUE
             ON e.nrp = p.obj->>'nrp'
+        WHERE 
+            (:semesterStart IS NULL OR t.training_date >= :semesterStart)
+            AND (:semesterEnd IS NULL OR t.training_date <= :semesterEnd)
         ORDER BY t.title ASC
-    ").ToList();
+    ", new { semesterStart, semesterEnd }).ToList();
 
-            string todayStr = DateTime.Now.ToString("ddMMyyyy");
-            string pdfFileName = $"Training_{todayStr}.pdf";
+            // --- helper local function ---
+            string FormatPrice(string raw)
+            {
+                return decimal.TryParse(raw, out var val)
+                    ? "Rp " + val.ToString("N0")
+                    : "-";
+            }
+
+            string FormatDate(object raw)
+            {
+                return raw != null
+                    ? Convert.ToDateTime(raw).ToString("dd MMM yyyy")
+                    : "-";
+            }
+
+            // --- generate PDF ---
+            string pdfFileName = $"Training_{DateTime.Now:ddMMyyyy}.pdf";
             string pdfPath = Path.Combine(Path.GetTempPath(), pdfFileName);
 
             using (var document = new PdfDocument())
@@ -600,66 +659,63 @@ namespace training_kalbe.Controllers
 
                 var font = new XFont("Verdana", 10, XFontStyle.Regular);
                 var fontHeader = new XFont("Verdana", 10, XFontStyle.Bold);
-                double yPoint = 40;
-                double rowHeight = 20;
-                double marginTop = 40;
+                double yPoint = 40, rowHeight = 20, marginTop = 40;
 
-                double[] columnWidths = { 180, 100, 120, 120, 100, 100 };
-                double totalTableWidth = columnWidths.Sum();
-                double tableStartX = (page.Width - totalTableWidth) / 2;
+                double[] colWidths = { 180, 100, 120, 120, 100, 100 };
+                double tableStartX = (page.Width - colWidths.Sum()) / 2;
 
-                gfx.DrawString("Training Report", new XFont("Verdana", 14, XFontStyle.Bold), XBrushes.Black,
-                               new XRect(0, yPoint, page.Width, page.Height), XStringFormats.TopCenter);
+                // Title
+                gfx.DrawString("Training Report", new XFont("Verdana", 14, XFontStyle.Bold),
+                    XBrushes.Black, new XRect(0, yPoint, page.Width, page.Height),
+                    XStringFormats.TopCenter);
                 yPoint += 30;
 
-                string[] headers = { "Title", "Source", "Participant", "Decision Name", "Decision Price", "Training Date" };
+                // Headers
+                string[] headers = { "Title", "Source", "Participant", "Course", "Price", "Training Date" };
                 double x = tableStartX;
                 for (int i = 0; i < headers.Length; i++)
                 {
-                    gfx.DrawRectangle(XPens.Black, x, yPoint, columnWidths[i], rowHeight);
+                    gfx.DrawRectangle(XPens.Black, x, yPoint, colWidths[i], rowHeight);
                     gfx.DrawString(headers[i], fontHeader, XBrushes.Black,
-                        new XRect(x, yPoint, columnWidths[i], rowHeight), XStringFormats.Center);
-                    x += columnWidths[i];
+                        new XRect(x, yPoint, colWidths[i], rowHeight), XStringFormats.Center);
+                    x += colWidths[i];
                 }
                 yPoint += rowHeight;
 
                 foreach (var t in trainings)
                 {
                     x = tableStartX;
-                    bool rowRed = t.training_id == null || (t.status != null && t.status.ToString().ToUpper() != "APPROVED");
+                    bool rowRed = t.training_id == null ||
+                                  (t.status != null && t.status.ToString().ToUpper() != "APPROVED");
+
                     var rowBrush = rowRed ? XColors.LightCoral : XColors.White;
+                    string priceText = FormatPrice(t.decision_price?.ToString());
+                    string dateText = FormatDate(t.training_date);
 
-                    string priceText = "-";
-                    if (!string.IsNullOrEmpty(t.decision_price))
-                    {
-                        if (decimal.TryParse(t.decision_price.ToString(), out decimal priceVal))
-                            priceText = "Rp " + string.Format("{0:N0}", priceVal);
-                    }
-
-                    string dateText = t.training_date != null
-                        ? Convert.ToDateTime(t.training_date).ToString("dd MMM yyyy")
-                        : "-";
+                    string decisionCell = t.decision_name;
 
                     string[] row = {
-                t.title ?? "-",
-                t.source ?? "-",
-                t.participant_name ?? "-",
-                t.decision_name ?? "-",
-                priceText,
-                dateText
-            };
+                        t.title ?? "-",
+                        t.source ?? "-",
+                        t.participant_name ?? "-",
+                        decisionCell,
+                        priceText,
+                        dateText
+                    };
 
                     for (int i = 0; i < row.Length; i++)
                     {
-                        gfx.DrawRectangle(new XSolidBrush(rowBrush), x, yPoint, columnWidths[i], rowHeight);
-                        gfx.DrawRectangle(XPens.Black, x, yPoint, columnWidths[i], rowHeight);
+                        gfx.DrawRectangle(new XSolidBrush(rowBrush), x, yPoint, colWidths[i], rowHeight);
+                        gfx.DrawRectangle(XPens.Black, x, yPoint, colWidths[i], rowHeight);
 
                         XStringFormat format = (i == 4)
                             ? new XStringFormat { Alignment = XStringAlignment.Far, LineAlignment = XLineAlignment.Near }
                             : XStringFormats.TopLeft;
 
-                        gfx.DrawString(row[i], font, XBrushes.Black, new XRect(x + 4, yPoint + 2, columnWidths[i] - 8, rowHeight), format);
-                        x += columnWidths[i];
+                        gfx.DrawString(row[i], font, XBrushes.Black,
+                            new XRect(x + 4, yPoint + 2, colWidths[i] - 8, rowHeight), format);
+
+                        x += colWidths[i];
                     }
 
                     yPoint += rowHeight;
@@ -676,21 +732,48 @@ namespace training_kalbe.Controllers
                 document.Save(pdfPath);
             }
 
+            // --- kirim email ---
             var message = new MimeMessage();
             message.From.Add(new MailboxAddress("Training System", "rahmatwhy00@gmail.com"));
-
             foreach (var email in hrEmails)
-            {
                 message.To.Add(MailboxAddress.Parse(email));
-            }
 
-            message.Subject = $"Training Report - {DateTime.Now:dd MMM yyyy}";
+            message.Subject = $"Training Report - {semesterLabel}";
 
             var builder = new BodyBuilder();
+
+            // Build HTML table
+            var htmlTable = @"
+        <table border='1' cellpadding='5' cellspacing='0' 
+               style='border-collapse:collapse;font-family:Verdana;font-size:10pt;'>
+        <tr>
+            <th>Title</th><th>Source</th><th>Participant</th>
+            <th>Course</th><th>Price</th><th>Training Date</th>
+        </tr>";
+
+            foreach (var t in trainings)
+            {
+                string priceText = FormatPrice(t.decision_price?.ToString());
+                string dateText = FormatDate(t.training_date);
+
+                htmlTable += $@"
+            <tr>
+                <td>{t.title}</td>
+                <td>{t.source ?? "-"}</td>
+                <td>{t.participant_name ?? "-"}</td>
+                <td>{(t.source?.ToUpper() == "UDEMY" ? "<a href='"+ t.decision_href + "'>"+t.decision_name+"</a>" : t.decision_name ?? "-")}</td>
+                <td style='text-align:right'>{priceText}</td>
+                <td>{dateText}</td>
+            </tr>";
+            }
+
+            htmlTable += "</table>";
+
             builder.HtmlBody = $@"
         <p>Dear HR Team,</p>
-        <p>Please find attached the latest <b>Training Report</b> as of <b>{DateTime.Now:dd MMM yyyy}</b>.</p>
+        <p>Please find attached the latest <b>Training Report</b> for <b>{semesterLabel}</b>.</p>
         <p>Total Trainings: <b>{trainings.Count}</b></p>
+        {htmlTable}
         <p>Regards,<br/>Training System</p>
     ";
             builder.Attachments.Add(pdfPath);
@@ -709,36 +792,72 @@ namespace training_kalbe.Controllers
             return Json(new { success = true, message = "Email sent to HR successfully!" });
         }
 
+        public class EmailHrRequest
+        {
+            public int? Year { get; set; }
+            public int? Semester { get; set; }
+        }
+
         [HttpGet]
-        public IActionResult GetEmailPreview()
+        public IActionResult GetEmailPreview(int? year, int? semester)
         {
             var connString = _configuration.GetConnectionString("PostgresConnection");
             using IDbConnection db = new NpgsqlConnection(connString);
 
+            DateTime? semesterStart = null;
+            DateTime? semesterEnd = null;
+
+            if (year.HasValue && semester.HasValue)
+            {
+                if (semester == 1)
+                {
+                    semesterStart = new DateTime(year.Value, 1, 1);
+                    semesterEnd = new DateTime(year.Value, 6, 30);
+                }
+                else if (semester == 2)
+                {
+                    semesterStart = new DateTime(year.Value, 7, 1);
+                    semesterEnd = new DateTime(year.Value, 12, 31);
+                }
+            }
+
             var trainings = db.Query(@"
-        SELECT
-            e.nrp,
-            e.name AS participant_name,
-            t.training_id,
-            t.title,
-            t.source,
-            t.status,
-            t.training_date,
-            CASE
-                WHEN t.source ILIKE 'UDEMY' THEN t.decision::jsonb -> 'choice' ->> 'link'
-                ELSE t.decision::jsonb -> 'choice' ->> 'vendor_name'
-            END AS decision_name,
-            CASE
-                WHEN t.source ILIKE 'UDEMY' THEN t.decision::jsonb -> 'choice' ->> 'price'
-                ELSE t.decision::jsonb -> 'choice' ->> 'price'
-            END AS decision_price
-        FROM public.employees e
-        LEFT JOIN public.trainings t
-            LEFT JOIN LATERAL jsonb_array_elements(t.participant::jsonb) AS p(obj)
-                ON TRUE
-            ON e.nrp = p.obj->>'nrp'
-        ORDER BY t.title ASC
-    ").ToList();
+                SELECT
+                    e.nrp,
+                    e.name AS participant_name,
+                    t.training_id,
+                    t.title,
+                    t.source,
+                    t.status,
+                    t.training_date,
+                    CASE
+                        WHEN t.source ILIKE 'UDEMY' THEN t.decision::jsonb -> 'choice' ->> 'course_name'
+                        ELSE t.decision::jsonb -> 'choice' ->> 'vendor_name'
+                    END AS decision_name,
+                    CASE
+                        WHEN t.source ILIKE 'UDEMY' THEN t.decision::jsonb -> 'choice' ->> 'price'
+                        ELSE t.decision::jsonb -> 'choice' ->> 'price'
+                    END AS decision_price,
+                    CASE
+                        WHEN t.source ILIKE 'UDEMY' THEN t.decision::jsonb -> 'choice' ->> 'link'
+                        ELSE t.decision::jsonb -> 'choice' ->> 'pitch_deck'
+                    END AS decision_href
+                FROM public.employees e
+                LEFT JOIN (
+                    SELECT 
+                        t.training_id,
+                        t.title,
+                        t.source,
+                        t.status,
+                        t.training_date,
+                        t.decision,
+                        p.obj->>'nrp' AS participant_nrp
+                    FROM public.trainings t
+                    LEFT JOIN LATERAL jsonb_array_elements(t.participant::jsonb) AS p(obj) ON TRUE
+                    WHERE (:semesterStart IS NULL OR t.training_date >= :semesterStart)
+                      AND (:semesterEnd IS NULL OR t.training_date <= :semesterEnd)
+                ) t ON e.nrp = t.participant_nrp
+                ORDER BY e.name ASC", new { semesterStart, semesterEnd }).ToList();
 
             return Json(trainings);
         }

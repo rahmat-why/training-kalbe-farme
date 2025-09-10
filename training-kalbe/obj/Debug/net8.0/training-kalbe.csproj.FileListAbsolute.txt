@@ -75,3 +75,4 @@ D:\Portfolio\training-kalbe\training-kalbe\bin\Debug\net8.0\runtimes\win\lib\net
 D:\Portfolio\training-kalbe\training-kalbe\bin\Debug\net8.0\runtimes\win\lib\net7.0\System.Drawing.Common.dll
 D:\Portfolio\training-kalbe\training-kalbe\bin\Debug\net8.0\runtimes\win\lib\net7.0\System.Security.Cryptography.ProtectedData.dll
 D:\Portfolio\training-kalbe\training-kalbe\bin\Debug\net8.0\runtimes\win\lib\net7.0\System.Windows.Extensions.dll
+D:\Portfolio\training-kalbe\training-kalbe\obj\Debug\net8.0\training-kalbe.sourcelink.json

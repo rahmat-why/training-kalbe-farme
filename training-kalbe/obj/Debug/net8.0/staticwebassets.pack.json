@@ -5,6 +5,10 @@
       "PackagePath": "staticwebassets\\training-kalbe.bundle.scp.css"
     },
     {
+      "Id": "D:\\Portfolio\\training-kalbe\\training-kalbe\\wwwroot\\Approve\\TRN0001_SAMPLE_3.pdf",
+      "PackagePath": "staticwebassets\\Approve\\TRN0001_SAMPLE_3.pdf"
+    },
+    {
       "Id": "D:\\Portfolio\\training-kalbe\\training-kalbe\\wwwroot\\Approve\\TRN0005_Invoice_16001_20250829.pdf",
       "PackagePath": "staticwebassets\\Approve\\TRN0005_Invoice_16001_20250829.pdf"
     },
@@ -13,12 +17,36 @@
       "PackagePath": "staticwebassets\\Approve\\TRN0005_SAMPLE_SAMPLING_TL.pdf"
     },
     {
+      "Id": "D:\\Portfolio\\training-kalbe\\training-kalbe\\wwwroot\\Approve\\TRN0007_SOAL_SKILLTEST_KOMPUTER.pdf",
+      "PackagePath": "staticwebassets\\Approve\\TRN0007_SOAL_SKILLTEST_KOMPUTER.pdf"
+    },
+    {
       "Id": "D:\\Portfolio\\training-kalbe\\training-kalbe\\wwwroot\\Progress\\TRN0004_2025-09-07.pdf",
       "PackagePath": "staticwebassets\\Progress\\TRN0004_2025-09-07.pdf"
     },
     {
+      "Id": "D:\\Portfolio\\training-kalbe\\training-kalbe\\wwwroot\\Progress\\TRN0006_2025-09-10.pdf",
+      "PackagePath": "staticwebassets\\Progress\\TRN0006_2025-09-10.pdf"
+    },
+    {
+      "Id": "D:\\Portfolio\\training-kalbe\\training-kalbe\\wwwroot\\Recommendation\\TRN0001_PT AGIT.pdf",
+      "PackagePath": "staticwebassets\\Recommendation\\TRN0001_PT AGIT.pdf"
+    },
+    {
+      "Id": "D:\\Portfolio\\training-kalbe\\training-kalbe\\wwwroot\\Recommendation\\TRN0001_PT GSI.pdf",
+      "PackagePath": "staticwebassets\\Recommendation\\TRN0001_PT GSI.pdf"
+    },
+    {
       "Id": "D:\\Portfolio\\training-kalbe\\training-kalbe\\wwwroot\\Recommendation\\TRN0005_a.pdf",
       "PackagePath": "staticwebassets\\Recommendation\\TRN0005_a.pdf"
+    },
+    {
+      "Id": "D:\\Portfolio\\training-kalbe\\training-kalbe\\wwwroot\\Recommendation\\TRN0007_PT AGIT.pdf",
+      "PackagePath": "staticwebassets\\Recommendation\\TRN0007_PT AGIT.pdf"
+    },
+    {
+      "Id": "D:\\Portfolio\\training-kalbe\\training-kalbe\\wwwroot\\Recommendation\\TRN0007_PT GSI.pdf",
+      "PackagePath": "staticwebassets\\Recommendation\\TRN0007_PT GSI.pdf"
     },
     {
       "Id": "D:\\Portfolio\\training-kalbe\\training-kalbe\\wwwroot\\css\\site.css",

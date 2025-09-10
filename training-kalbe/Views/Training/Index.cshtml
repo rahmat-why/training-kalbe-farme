@@ -68,8 +68,12 @@
 
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label for="trainingDate" class="form-label">Training Date <span class="text-danger">*</span></label>
-                        <input type="date" class="form-control" id="trainingDate" name="training_date" required>
+                        <label for="trainingPeriod" class="form-label">Training Period <span class="text-danger">*</span></label>
+                        <input type="text"
+                               class="form-control"
+                               id="trainingPeriod"
+                               name="training_period"
+                               readonly>
                     </div>
 
                     <div class="mb-3">
@@ -230,6 +234,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
+                <p>Semester: <span id="semester"></span></p>
                 <table class="table table-bordered table-striped" id="tblEmailPreview">
                     <thead>
                         <tr>
@@ -306,6 +311,16 @@
                 $('#participantContainer').empty();
 
                 var modal = new bootstrap.Modal(document.getElementById('modalTraining'));
+
+                let semester = $('#filterSemester').val();
+                let year = $('#filterYear').val();
+
+                if (semester && year) {
+                    $('#trainingPeriod').val(`Semester ${semester} - ${year}`);
+                } else {
+                    $('#trainingPeriod').val('-');
+                }
+
                 modal.show();
             });
 
@@ -390,14 +405,14 @@
 
                                 items.forEach(function (rec) {
                                     let shortText = rec.course_name || rec.vendor_name || "";
-                                    let checked = (selectedName && shortText === selectedName) ? " ✅" : "";
+                                    let checked = (selectedName && shortText === selectedName) ? " ✅ " : "";
                                     html += `<li>${shortText}${checked}</li>`;
                                 });
 
                                 if (decision.decision === "other" && decision.choice) {
                                     let choice = decision.choice;
                                     let choiceName = choice.course_name || choice.vendor_name || "Custom Course";
-                                    html += `<li>${choiceName} ✅</li>`;
+                                    html += `<li>${choiceName} ✅ </li>`;
                                 }
                             } catch {
                                 return data;
@@ -500,15 +515,11 @@
             $('#formTraining').on('submit', function (e) {
                 e.preventDefault();
 
-                let formData = $(this).serializeArray();
-                let participants = [];
-
-                const source = $('input[name="source"]:checked').val();
-
                 let payload = {
                     source: $('input[name="source"]:checked').val(),
                     title: $('#trainingTitle').val(),
-                    training_date: $('#trainingDate').val(),
+                    semester: parseInt($('#filterSemester').val()),
+                    year: parseInt($('#filterYear').val()),
                     participant: (function () {
                         const source = $('input[name="source"]:checked').val();
                         if (source === "VENDOR") {
@@ -563,7 +574,7 @@
 
                 items.forEach(function (rec) {
                     let shortText = rec.course_name || rec.vendor_name || "";
-                    let checked = (selectedName && shortText === selectedName) ? " ✅" : "";
+                    let checked = (selectedName && shortText === selectedName) ? " ✅ " : "";
 
                     if (rec.course_name) {
                         content += `<li>
@@ -590,7 +601,7 @@
                     let choice = decision.choice;
                     if (choice.course_name) {
                         content += `<li>
-                        <strong>${choice.course_name} ✅</strong><br/>
+                        <strong>${choice.course_name} ✅ </strong><br/>
                         Rating: ${choice.avg_rating} (${choice.total_rating} ratings)<br/>
                         Duration: ${choice.total_hours} hours<br/>
                         Price: Rp ${choice.price.toLocaleString()}<br/>
@@ -599,7 +610,7 @@
                     } else if (choice.vendor_name) {
                         console.log(choice);
                         content += `<li>
-                        <strong>${choice.vendor_name} ✅</strong><br/>
+                        <strong>${choice.vendor_name} ✅ </strong><br/>
                         ${choice.description || ""}<br/>
                         Duration: ${choice.total_days} days<br/>
                         Price: Rp ${Number(choice.price || 0).toLocaleString()}<br/>
@@ -812,10 +823,16 @@
             });
 
             $('#btnEmailHr').click(function () {
+                var year = $('#filterYear').val();
+                var semester = $('#filterSemester').val();
+
                 $.ajax({
                     url: '/Training/GetEmailPreview',
                     type: 'GET',
+                    data: { year: year, semester: semester },
                     success: function (data) {
+                        $('#semester').text(semester + ' - ' + year);
+
                         var tbody = $('#tblEmailPreview tbody');
                         tbody.empty();
                         data.forEach(function (item) {
@@ -826,13 +843,17 @@
 
                             var rowClass = (!item.training_id || (item.status && item.status.toUpperCase() != 'APPROVED')) ? 'table-danger' : '';
                             tbody.append(`<tr class="${rowClass}">
-                                <td>${item.title || '-'}</td>
-                                <td>${item.source || '-'}</td>
-                                <td>${item.participant_name || '-'}</td>
-                                <td>${item.decision_name || '-'}</td>
-                                <td class="text-end">${price}</td>
-                                <td>${date}</td>
-                            </tr>`);
+                            <td>${item.title || '-'}</td>
+                            <td>${item.source || '-'}</td>
+                            <td>${item.participant_name || '-'}</td>
+                            <td>
+                                ${item.decision_href 
+                                    ? `<a href="${item.decision_href}" target="_blank">${item.decision_name || '-'}</a>` 
+                                    : (item.decision_name || '-')}
+                            </td>
+                            <td class="text-end">${price}</td>
+                            <td>${date}</td>
+                        </tr>`);
                         });
 
                         $('#modalEmailPreview').modal('show');
@@ -847,18 +868,32 @@
                 var hasRedRow = $('#tblEmailPreview tbody tr.table-danger').length > 0;
 
                 if (hasRedRow) {
-                    showToast('Cannot send email. Some participants are missing training or not approved.', 'danger');
+                    showToast(
+                        'Cannot send email. Some participants are missing training or not approved.',
+                        'danger'
+                    );
                     return;
                 }
+
+                var year = $('#filterYear').val();
+                var semester = $('#filterSemester').val();
 
                 $.ajax({
                     url: '/Training/EmailHr',
                     type: 'POST',
+                    data: JSON.stringify({ year: year, semester: semester }),
+                    contentType: 'application/json; charset=utf-8',
+                    dataType: 'json',
                     success: function (response) {
-                        showToast(response.message, 'success');
-                        $('#modalEmailPreview').modal('hide');
+                        if (response.success) {
+                            showToast(response.message || 'Email sent successfully.', 'success');
+                            $('#modalEmailPreview').modal('hide');
+                        } else {
+                            showToast(response.message || 'Failed to send email.', 'danger');
+                        }
                     },
-                    error: function () {
+                    error: function (xhr, status, error) {
+                        console.error('Error:', error);
                         showToast('Failed to send email.', 'danger');
                     }
                 });

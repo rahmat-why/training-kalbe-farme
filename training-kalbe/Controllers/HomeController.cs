@@ -57,11 +57,13 @@ namespace training_kalbe.Controllers
 
             // --- STATUS COUNT (FILTER BY SEMESTER) ---
             const string sqlStatus = @"
-SELECT status, COUNT(*) as count
-FROM public.trainings
-WHERE status IN ('DRAFT', 'APPROVED')
-  AND training_date::date BETWEEN @start AND @end
-GROUP BY status";
+SELECT t.status,
+       COUNT(p->>'nrp') AS count
+FROM public.trainings t,
+     jsonb_array_elements(t.participant::jsonb) p
+WHERE t.status IN ('DRAFT', 'APPROVED')
+  AND t.training_date::date BETWEEN @start AND @end
+GROUP BY t.status";
 
             using (var cmd = new NpgsqlCommand(sqlStatus, conn))
             {
@@ -104,10 +106,12 @@ WHERE NOT EXISTS (
 
             // --- TRAINING SOURCE (FILTER BY SEMESTER) ---
             const string sqlSource = @"
-SELECT source, COUNT(*) as count
-FROM public.trainings
-WHERE training_date::date BETWEEN @start AND @end
-GROUP BY source";
+SELECT t.source,
+       COUNT(p->>'nrp') AS count
+FROM public.trainings t,
+     jsonb_array_elements(t.participant::jsonb) p
+WHERE t.training_date::date BETWEEN @start AND @end
+GROUP BY t.source";
 
             using (var cmd = new NpgsqlCommand(sqlSource, conn))
             {
@@ -157,16 +161,16 @@ GROUP BY source";
             // --- PROGRESS DATA (FILTER BY SEMESTER) ---
             const string sqlProgress = @"
 WITH months AS (
-    SELECT generate_series(
+    SELECT (generate_series(
         date_trunc('month', @start::date),
         date_trunc('month', @end::date),
         interval '1 month'
-    ) AS month_start
+    ) + interval '7 hour')::timestamp AS month_start
 ),
 raw AS (
     SELECT t.source,
-           date_trunc('month', (p->>'progress_date')::date) as month_start,
-           SUM((p->>'total_progress')::int) as total_prog
+           (date_trunc('month', (p->>'progress_date')::date) + interval '7 hour')::timestamp as month_start,
+           SUM(COALESCE(NULLIF(p->>'total_progress','')::int, 0)) as total_prog
     FROM public.trainings t,
          jsonb_array_elements(t.progress::jsonb) p
     WHERE (p->>'progress_date')::date BETWEEN @start AND @end
@@ -176,8 +180,10 @@ SELECT m.month_start, s.source,
        COALESCE(r.total_prog, 0) as total_prog
 FROM months m
 CROSS JOIN (SELECT DISTINCT source FROM public.trainings) s
-LEFT JOIN raw r ON r.month_start = m.month_start AND r.source = s.source
-ORDER BY m.month_start, source";
+LEFT JOIN raw r 
+       ON r.month_start = m.month_start 
+      AND r.source = s.source
+ORDER BY m.month_start, s.source";
 
             Console.WriteLine($"Semester Start: {semesterStart}, Semester End: {semesterEnd}");
 
@@ -206,19 +212,20 @@ WITH targets AS (
         SUM(
             CASE 
                 WHEN t.source = 'UDEMY' 
-                    THEN (t.decision->'choice'->>'total_hours')::numeric
+                    THEN COALESCE((t.decision->'choice'->>'total_hours')::numeric, 0)
                 WHEN t.source = 'VENDOR' 
-                    THEN (t.decision->'choice'->>'total_days')::numeric
+                    THEN COALESCE((t.decision->'choice'->>'total_days')::numeric, 0)
                 ELSE 0
             END
         ) AS total_target
     FROM public.trainings t
     WHERE t.decision IS NOT NULL
+      AND t.training_date::date BETWEEN @start AND @end
     GROUP BY t.source
 ),
 progress_sum AS (
     SELECT t.source,
-           SUM( (p->>'total_progress')::int ) AS total_prog
+           SUM(COALESCE(NULLIF(p->>'total_progress','')::int, 0)) AS total_prog
     FROM public.trainings t,
          jsonb_array_elements(t.progress::jsonb) p
     WHERE (p->>'progress_date')::date BETWEEN @start AND @end
